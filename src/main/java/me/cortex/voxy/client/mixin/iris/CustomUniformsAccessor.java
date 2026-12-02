@@ -10,5 +10,5 @@ import java.util.Map;
 
 @Mixin(value = CustomUniforms.class, remap = false)
 public interface CustomUniformsAccessor {
-    @Accessor Map<Object, Object2IntMap<CachedUniform>> getLocationMap();
+    @Accessor("locationMap") Map<Object, Object2IntMap<CachedUniform>> getLocationMap();
 }
