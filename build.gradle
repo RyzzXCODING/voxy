@@ -1,5 +1,5 @@
 plugins {
-    id 'fabric-loom' version "1.16-SNAPSHOT"
+    id 'fabric-loom' version "1.16.3"
     id 'maven-publish'
 }
 def INCLUDE_OTHER_ARCHS = "true".equalsIgnoreCase(project.findProperty("includeOtherArchs"))
@@ -84,13 +84,45 @@ def gitCommitHash = { ->
 def buildtime = {System.currentTimeSeconds()}
 
 processResources {
+    String sodium_versions;
+    {
+        StringBuilder sodium_versions_builder = new StringBuilder("[")
+        var vers = [*project.properties.getOrDefault("sodium_extra_allows", "").split(" ")]
+        for (String ver : vers) {
+            if (!ver.isBlank()) {
+                sodium_versions_builder.append("\"=").append(ver).append("\", ")
+            }
+        }
+
+        var sodium_version = project.sodium_version_modrinth.split("-")[0]
+        sodium_versions_builder.append("\">=").append(sodium_version).append("- <=").append(sodium_version).append("\"")
+        sodium_versions_builder.append("]")
+        sodium_versions = sodium_versions_builder.toString()
+    }
+    String allowed_mc_version;
+    {
+        allowed_mc_version = project.minecraft_version.split("-")[0]
+        allowed_mc_version = "[\">=" + allowed_mc_version + "- <=" + allowed_mc_version + "\", \"~" + allowed_mc_version + "\"]"
+    }
+
     def time = buildtime()
     def hash = gitCommitHash()
     def version = project.version
 
-    inputs.properties("version": version, "commit": hash, "buildtime": time)
+    def props = ["version": version, "commit": hash, "buildtime": time, "allowed_sodium_versions": sodium_versions, "allowed_mc_version": allowed_mc_version]
+
+    for (var prop : props) {
+        String value = prop.value
+        if (!(value==~/^ *((['"\[{].*)|([0-9]*$))/)) {
+            value = "\"$value\""
+        }
+        props[prop.key] = value
+    }
+
+    inputs.properties(props)
     filesMatching("fabric.mod.json") {
-        expand "version": version, "commit": hash, "buildtime": time
+        filter {line->line.replace("\"\${","\${").replace("}\"", "}")}
+        expand(props)
     }
 }
 
@@ -114,18 +146,15 @@ dependencies {
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
 
 
-    modRuntimeOnlyMsk(fabricApi.module("fabric-api-base", project.fabric_version))
-    modRuntimeOnlyMsk(fabricApi.module("fabric-rendering-fluids-v1", project.fabric_version))
-    modRuntimeOnlyMsk(fabricApi.module("fabric-resource-loader-v0", project.fabric_version))
-    modRuntimeOnlyMsk(fabricApi.module("fabric-command-api-v2", project.fabric_version))
+    modRuntimeOnlyMsk(fabricApi.module("fabric-api-base", project.fabric_api_version))
+    modRuntimeOnlyMsk(fabricApi.module("fabric-rendering-fluids-v1", project.fabric_api_version))
+    modRuntimeOnlyMsk(fabricApi.module("fabric-resource-loader-v0", project.fabric_api_version))
+    modRuntimeOnlyMsk(fabricApi.module("fabric-command-api-v2", project.fabric_api_version))
 
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
-    if (true) {
-        modImplementation "maven.modrinth:sodium:mc1.21.11-0.8.12-fabric"
-    } else {
-        modImplementation "net.caffeinemc:sodium-fabric:0.8.4-SNAPSHOT+mc1.21.11+"
-    }
+    // Sodium - use modrinth version from gradle.properties
+    modImplementation "maven.modrinth:sodium:${project.sodium_version_modrinth}"
 
     modImplementation("maven.modrinth:lithium:mc1.21.11-0.21.0-fabric")
 
@@ -135,8 +164,8 @@ dependencies {
     modCompileOnly("maven.modrinth:modmenu:17.0.0-alpha.1")
     modRuntimeOnlyMsk("maven.modrinth:modmenu:17.0.0-alpha.1")
 
+    // Iris is provided by UtylithMods - compileOnly for API access
     modCompileOnly("maven.modrinth:iris:1.10.7+1.21.11-fabric")
-    modRuntimeOnlyMsk("maven.modrinth:iris:1.10.7+1.21.11-fabric")
 
     //modCompileOnly("maven.modrinth:starlight:1.1.3+1.20.4")
 
