@@ -55,6 +55,8 @@ public class MDICSectionRenderer extends AbstractSectionRenderer<MDICViewport, B
     private final Shader terrainShader;
     private final Shader translucentTerrainShader;
 
+    private static final Matrix4f MATRIX_SCRATCH = new Matrix4f();
+
     private final Shader commandGenShader = Shader.make()
             .define("TRANSLUCENT_WRITE_BASE", 1024)
             .define("TEMPORAL_OFFSET", TEMPORAL_OFFSET)
@@ -152,9 +154,9 @@ public class MDICSectionRenderer extends AbstractSectionRenderer<MDICViewport, B
     private void uploadUniformBuffer(MDICViewport viewport) {
         long ptr = UploadStream.INSTANCE.upload(this.uniform, 0, 1024);
         
-        var mat = new Matrix4f(viewport.MVP);
-        mat.translate(-viewport.innerTranslation.x, -viewport.innerTranslation.y, -viewport.innerTranslation.z);
-        mat.getToAddress(ptr); ptr += 4*4*4;
+        MATRIX_SCRATCH.set(viewport.MVP);
+        MATRIX_SCRATCH.translate(-viewport.innerTranslation.x, -viewport.innerTranslation.y, -viewport.innerTranslation.z);
+        MATRIX_SCRATCH.getToAddress(ptr); ptr += 4*4*4;
 
         viewport.section.getToAddress(ptr); ptr += 4*3;
 

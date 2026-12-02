@@ -71,6 +71,9 @@ public class VoxyRenderSystem {
     private final AbstractRenderPipeline pipeline;
     private final RenderProperties properties;
 
+    private static final int[] OLD_BUFFER_BINDINGS_SCRATCH = new int[10];
+    private static final int[] DIMS_SCRATCH = new int[4];
+
     private static AbstractSectionRenderer.Factory<?,? extends IGeometryData> getRenderBackendFactory() {
         //TODO: need todo a thing where selects optimal section render based on if supports the pipeline and geometry data type
         return MDICSectionRenderer.FACTORY;
@@ -189,11 +192,10 @@ public class VoxyRenderSystem {
         //cameraY += 100;
         var voxyProjection = computeProjectionMat(this.properties, vanillaProjection);
 
-        int[] dims = new int[4];
-        glGetIntegerv(GL_VIEWPORT, dims);
+        glGetIntegerv(GL_VIEWPORT, DIMS_SCRATCH);
 
-        int width = dims[2];
-        int height = dims[3];
+        int width = DIMS_SCRATCH[2];
+        int height = DIMS_SCRATCH[3];
 
         {//Apply render scaling factor
             var factor = this.pipeline.getRenderScalingFactor();
@@ -210,7 +212,7 @@ public class VoxyRenderSystem {
         viewport
                 .setVanillaProjection(vanillaProjection)
                 .setProjection(voxyProjection)
-                .setModelView(new Matrix4f(modelView))
+                .setModelView(modelView)
                 .setCamera(cameraX, cameraY, cameraZ)
                 .setScreenSize(width, height)
                 .setFogParameters(fogParameters)
@@ -239,17 +241,16 @@ public class VoxyRenderSystem {
         TimingStatistics.main.start();
 
         //TODO: optimize
-        int[] oldBufferBindings = new int[10];
-        for (int i = 0; i < oldBufferBindings.length; i++) {
-            oldBufferBindings[i] = glGetIntegeri(GL_SHADER_STORAGE_BUFFER_BINDING, i);
+        System.arraycopy(OLD_BUFFER_BINDINGS_SCRATCH, 0, OLD_BUFFER_BINDINGS_SCRATCH, 0, 10);
+        for (int i = 0; i < OLD_BUFFER_BINDINGS_SCRATCH.length; i++) {
+            OLD_BUFFER_BINDINGS_SCRATCH[i] = glGetIntegeri(GL_SHADER_STORAGE_BUFFER_BINDING, i);
         }
 
 
         int oldFB = GL11.glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING);
         int boundFB = oldFB;
 
-        int[] dims = new int[4];
-        glGetIntegerv(GL_VIEWPORT, dims);
+        glGetIntegerv(GL_VIEWPORT, DIMS_SCRATCH);
 
         glViewport(0,0, viewport.width, viewport.height);
 
@@ -274,7 +275,7 @@ public class VoxyRenderSystem {
 
         GPUTiming.INSTANCE.marker();
         //The entire rendering pipeline (excluding the chunkbound thing)
-        this.pipeline.runPipeline(viewport, boundFB, dims[2], dims[3]);
+        this.pipeline.runPipeline(viewport, boundFB, DIMS_SCRATCH[2], DIMS_SCRATCH[3]);
         GPUTiming.INSTANCE.marker();
 
 
@@ -300,7 +301,7 @@ public class VoxyRenderSystem {
         GPUTiming.INSTANCE.tick();
 
         glBindFramebuffer(GlConst.GL_FRAMEBUFFER, oldFB);
-        glViewport(dims[0], dims[1], dims[2], dims[3]);
+        glViewport(DIMS_SCRATCH[0], DIMS_SCRATCH[1], DIMS_SCRATCH[2], DIMS_SCRATCH[3]);
 
         {//Reset state manager stuffs
             glUseProgram(0);
@@ -320,8 +321,8 @@ public class VoxyRenderSystem {
 
             //TODO: should/needto actually restore all of these, not just clear them
             //Clear all the bindings
-            for (int i = 0; i < oldBufferBindings.length; i++) {
-                glBindBufferBase(GL_SHADER_STORAGE_BUFFER, i, oldBufferBindings[i]);
+            for (int i = 0; i < OLD_BUFFER_BINDINGS_SCRATCH.length; i++) {
+                glBindBufferBase(GL_SHADER_STORAGE_BUFFER, i, OLD_BUFFER_BINDINGS_SCRATCH[i]);
             }
 
             //((SodiumShader) Iris.getPipelineManager().getPipelineNullable().getSodiumPrograms().getProgram(DefaultTerrainRenderPasses.CUTOUT).getInterface()).setupState(DefaultTerrainRenderPasses.CUTOUT, fogParameters);
@@ -421,11 +422,14 @@ public class VoxyRenderSystem {
         return gameRenderer.getFov(gameRenderer.getMainCamera(), client.getDeltaTracker().getGameTimeDeltaPartialTick(true), true);
     }
 
+    private static final Matrix4f PROJ_SCRATCH1 = new Matrix4f();
+    private static final Matrix4f PROJ_SCRATCH2 = new Matrix4f();
+
     private static Matrix4f computeProjectionMat(RenderProperties properties, Matrix4fc base) {
 
         //this jank is to capture the extra crap they inject like viewbobbing
         var rawMCProj = Minecraft.getInstance().gameRenderer.getProjectionMatrix(getGameFoV());
-        var extraProjection = rawMCProj.invert(new Matrix4f()).mul(base);
+        var extraProjection = rawMCProj.invert(PROJ_SCRATCH1).mul(base);
 
         float near = getRenderDistance()<=32.0f?8f:16f;
         near = VoxyClient.disableSodiumChunkRender()?0.1f:near;
@@ -447,7 +451,7 @@ public class VoxyRenderSystem {
         }
 
         return extraProjection.mulLocal(
-                new Matrix4f(rawMCProj)
+                PROJ_SCRATCH2.set(rawMCProj)
                 .m22((properties.isZero2One()?far:(far+near)) / (near - far))
                 .m32((properties.isZero2One()?far:(far+far)) * near / (near - far))
         );

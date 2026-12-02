@@ -43,6 +43,10 @@ public class ChunkBoundRenderer {
     private final LongOpenHashSet addQueue = new LongOpenHashSet();
     private final LongOpenHashSet remQueue = new LongOpenHashSet();
 
+    private static final Vector3i VEC3I_SCRATCH = new Vector3i();
+    private static final Vector3f VEC3F_SCRATCH = new Vector3f();
+    private static final Matrix4f MATRIX_SCRATCH = new Matrix4f();
+
     private final AbstractRenderPipeline pipeline;
     public ChunkBoundRenderer(AbstractRenderPipeline pipeline) {
         this.chunk2idx.defaultReturnValue(-1);
@@ -105,16 +109,17 @@ public class ChunkBoundRenderer {
             int bx = (int)(viewport.cameraX);
             int by = (int)(viewport.cameraY);
             int bz = (int)(viewport.cameraZ);
-            new Vector3i(bx, by, bz).getToAddress(ptr); ptr += 4*4;
+            VEC3I_SCRATCH.set(bx, by, bz);
+            VEC3I_SCRATCH.getToAddress(ptr); ptr += 4*4;
 
-            var negInnerBlock = new Vector3f(
+            VEC3F_SCRATCH.set(
                     (float) (viewport.cameraX - bx),
                     (float) (viewport.cameraY - by),
                     (float) (viewport.cameraZ - bz));
 
 
-            negInnerBlock.getToAddress(ptr); ptr += 4*3;
-            viewport.MVP.translate(negInnerBlock.negate(), new Matrix4f()).getToAddress(matPtr);
+            VEC3F_SCRATCH.getToAddress(ptr); ptr += 4*3;
+            viewport.MVP.translate(VEC3F_SCRATCH.negate(), MATRIX_SCRATCH).getToAddress(matPtr);
             MemoryUtil.memPutFloat(ptr, renderDistance); ptr += 4;
         }
         UploadStream.INSTANCE.commit();
