@@ -130,6 +130,56 @@ loom {
     accessWidenerPath = file("src/main/resources/voxy.accesswidener")
 }
 
+// Fix access widener namespace for 1.21.11 (intermediary mappings)
+// Loom should remap named->intermediary but doesn't for single-project builds
+tasks.named("jar") {
+    doLast {
+        if (project.minecraft_version.contains("1.21.11")) {
+            def jarFile = archiveFile.get().asFile
+            def tmpDir = new File(buildDir, "tmp-aw-fix")
+            tmpDir.mkdirs()
+            try {
+                def zipFile = new java.util.zip.ZipFile(jarFile)
+                def awEntry = zipFile.getEntry("voxy.accesswidener")
+                if (awEntry != null) {
+                    def is = zipFile.getInputStream(awEntry)
+                    def content = new String(is.readAllBytes(), "UTF-8")
+                    is.close()
+                    if (content.contains("accessWidener v1 named")) {
+                        content = content.replace("accessWidener v1 named", "accessWidener v1 intermediary")
+                        def tmpJar = new File(tmpDir, "voxy-tmp.jar")
+                        def out = new java.util.zip.ZipOutputStream(new java.io.FileOutputStream(tmpJar))
+                        zipFile.entries().each { entry ->
+                            out.putNextEntry(new java.util.zip.ZipEntry(entry.name))
+                            if (entry.name == "voxy.accesswidener") {
+                                out.write(content.getBytes("UTF-8"))
+                            } else {
+                                def ein = zipFile.getInputStream(entry)
+                                def buffer = new byte[8192]
+                                int len
+                                while ((len = ein.read(buffer)) > 0) {
+                                    out.write(buffer, 0, len)
+                                }
+                                ein.close()
+                            }
+                            out.closeEntry()
+                        }
+                        out.close()
+                        zipFile.close()
+                        tmpJar.renameTo(jarFile)
+                    } else {
+                        zipFile.close()
+                    }
+                } else {
+                    zipFile.close()
+                }
+            } finally {
+                tmpDir.deleteDir()
+            }
+        }
+    }
+}
+
 def modRuntimeOnlyMsk = {arg->}
 if (!isInGHA) {
     modRuntimeOnlyMsk = { arg ->
