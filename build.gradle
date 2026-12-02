@@ -94,7 +94,7 @@ processResources {
             }
         }
 
-        var sodium_version = project.sodium_version_modrinth.split("-")[0]
+        var sodium_version = project.sodium_version_modrinth.split("-")[1]
         sodium_versions_builder.append("\">=").append(sodium_version).append("- <=").append(sodium_version).append("\"")
         sodium_versions_builder.append("]")
         sodium_versions = sodium_versions_builder.toString()
